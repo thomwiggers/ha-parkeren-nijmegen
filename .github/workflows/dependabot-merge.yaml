@@ -1,0 +1,41 @@
+name: Dependabot merge
+
+# Merge a Dependabot PR once CI has passed on it. Major updates are left for
+# manual review. This workflow never checks out or runs code from the PR.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    steps:
+      - name: Merge if not a major update
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          author=$(gh pr view "$BRANCH" --json author --jq .author.login)
+          if [ "$author" != "app/dependabot" ] && [ "$author" != "dependabot[bot]" ]; then
+            echo "PR author is $author, not Dependabot; skipping."
+            exit 0
+          fi
+          # Dependabot records the update type of each dependency in the commit message.
+          if gh api "repos/$GH_REPO/commits/$SHA" --jq .commit.message \
+              | grep -q 'update-type: version-update:semver-major'; then
+            echo "Major update; leaving for manual review."
+            exit 0
+          fi
+          gh pr merge "$BRANCH" --squash --match-head-commit "$SHA"
