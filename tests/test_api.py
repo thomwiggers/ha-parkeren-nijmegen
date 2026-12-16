@@ -318,3 +318,33 @@ async def test_relogin_refreshes_xsrf_token_before_retrying_write(api_client):
         assert len(upserts) == 2
         assert upserts[0].kwargs["headers"]["X-XSRF-TOKEN"] == "stale"
         assert upserts[1].kwargs["headers"]["X-XSRF-TOKEN"] == "fresh="
+
+
+async def test_relogin_keeps_xsrf_token_set_by_login_response(api_client):
+    """The portal sets a fresh XSRF token on the login response itself and
+    login/info no longer issues one. Login must keep that token, so the retried
+    write carries it."""
+    from yarl import URL
+
+    api_client._session.cookie_jar.update_cookies(
+        {"__Host-Xsrf-DVSPortal": "stale"}, response_url=URL(BASE_URL)
+    )
+
+    def login_sets_token(*_args, **_kwargs):
+        # aioresponses doesn't feed Set-Cookie into the session's jar.
+        api_client._session.cookie_jar.update_cookies(
+            {"__Host-Xsrf-DVSPortal": "fresh%3D"}, response_url=URL(BASE_URL)
+        )
+
+    with aioresponses() as m:
+        m.post(UPSERT_URL, status=401)
+        m.get(APP_ENV_URL, status=404)
+        m.post(LOGIN_URL, payload=SAMPLE_LOGIN_RESPONSE, callback=login_sets_token)
+        m.post(UPSERT_URL, payload={})
+        await api_client.add_favorite("AB-12-CD")
+
+        upserts = m.requests[("POST", URL(UPSERT_URL))]
+        assert len(upserts) == 2
+        assert upserts[0].kwargs["headers"]["X-XSRF-TOKEN"] == "stale"
+        assert upserts[1].kwargs["headers"]["X-XSRF-TOKEN"] == "fresh="
+        assert ("GET", URL(LOGIN_INFO_URL)) not in m.requests
