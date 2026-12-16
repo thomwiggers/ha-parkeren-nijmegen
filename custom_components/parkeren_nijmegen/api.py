@@ -98,9 +98,8 @@ class NijmegenParkingAPI:
     async def _get_xsrf_token(self) -> str | None:
         """Return the XSRF token, fetching a fresh one if we hold none.
 
-        The portal binds the token to the authenticated identity, so login()
-        drops the one it held, and anonymous requests don't issue one at all.
-        Any authenticated request sets a fresh cookie; login/info is a cheap,
+        The login response sets the token. If we hold none (e.g. a login
+        response without one), fetch it with login/info, a cheap,
         side-effect-free GET.
         """
         cookie = self._find_xsrf_cookie()
@@ -124,6 +123,11 @@ class NijmegenParkingAPI:
         self._username = username
         self._password = password
         await self._discover_xsrf_cookie_name()
+
+        # The portal binds the XSRF token to the logged-in identity, so a token
+        # held from before this login would be rejected. Drop it before the
+        # login request: the login response sets the new token.
+        self._session.cookie_jar.clear(lambda m: m.key.endswith(self._xsrf_cookie_name))
 
         headers = {**_DEFAULT_HEADERS}
         payload = {
@@ -158,9 +162,6 @@ class NijmegenParkingAPI:
                 self._permit_media_code = (
                     medias[0].get("Code") or self._permit_media_code
                 )
-
-        # Any XSRF token held now predates this login; writes would reject it.
-        self._session.cookie_jar.clear(lambda m: m.key.endswith(self._xsrf_cookie_name))
 
     async def _post(
         self, endpoint: str, payload: dict | None = None, *, _retry: bool = True
