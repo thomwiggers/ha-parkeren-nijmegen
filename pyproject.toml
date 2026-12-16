@@ -35,3 +35,8 @@ branch = "main"
 build_command = ""
 commit_message = "chore(release): v{version} [skip ci]"
 tag_format = "v{version}"
+# Keep the v9 defaults that v10 changed.
+allow_zero_version = true
+
+[tool.semantic_release.changelog]
+mode = "init"
