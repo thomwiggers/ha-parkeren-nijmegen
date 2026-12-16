@@ -1,6 +1,34 @@
 # CHANGELOG
 
 
+## v0.2.3 (2026-12-16)
+
+### Bug Fixes
+
+- Keep the XSRF token the login response sets
+  ([#8](https://github.com/thomwiggers/ha-parkeren-nijmegen/pull/8),
+  [`1decdde`](https://github.com/thomwiggers/ha-parkeren-nijmegen/commit/1decdde7a92118d06c2e35b0ba9ee96673a91b21))
+
+The portal now sets a fresh XSRF cookie (`__Host-Xsrf-DVSPortal`) on the login response itself, and
+  `GET login/info` no longer issues one. `login()` deleted the XSRF cookie *after* the login
+  request, which threw that fresh token away. Every write (`reservation/create`,
+  `permitmedialicenseplate/upsert`, ...) then went out without a token and was rejected with 401,
+  even after the automatic re-login.
+
+We now delete any held token *before* the login request. The `login/info` fallback in
+  `_get_xsrf_token()` stays for a login response without a token.
+
+Testing: - New test `test_relogin_keeps_xsrf_token_set_by_login_response`: fails before the fix,
+  passes after. - Full suite: 52 passed; ruff clean. - Live portal: login + idempotent favorite
+  upsert succeeds on the first attempt with the fix; the old code fails with 401.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01MmAPyb5LdjfxxEdmC6bkFS
+
+Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+
+
 ## v0.2.2 (2026-10-21)
 
 ### Bug Fixes
